@@ -4,10 +4,10 @@
   interval are NaN, with a warning that names the estimates and the side. With one treated and 20
   comparison units and no effect, their standard errors were about a fifth of the true spread.
   - The overall ATT, every event time and every cohort are judged on their own, in `fit()` and in
-    `aggregate()`, with and without a bootstrap. The effects of a cohort with one unit are withheld;
-    an average that also rests on other treated units keeps its standard error. One treated unit and
-    period that only a single comparison unit can be compared with is enough to withhold the averages
-    that contain it. A survey PSU that the design fixes is exempt, and fits with replicate weights
+    `aggregate()`, with and without a bootstrap. The standard errors of a cohort with one unit are
+    withheld; an average that also rests on other treated units keeps its own, if its comparison
+    side has several units too. One treated unit and period that only a single comparison unit can be
+    compared with is enough to withhold the averages that contain it. A survey PSU that the design fixes is exempt, and fits with replicate weights
     are not checked.
   - Leads before treatment are judged in the same way. `ImputationDiDResults.pretrend_test()` returns
     NaN for `f_stat` and `p_value` when it includes such a lead; with one treated or one comparison

@@ -374,36 +374,62 @@ def _linking(
     the rows (a mask) of the groups that do.
     """
     n_groups, top = int(group.max(initial=-1)) + 1, int(label.max(initial=-1)) + 1
-    low = np.full((n_means, n_groups), top)
-    high = np.full((n_means, n_groups), -1)
-    np.minimum.at(low, (mean, group), label)
-    np.maximum.at(high, (mean, group), label)
-    several, present = low < high, high >= 0
+    # The pairs of a mean and a group that have rows, sorted by mean: a table of all pairs
+    # would be far larger than the data when units have rows in few of many periods.
+    pairs, of_row = np.unique(mean * n_groups + group, return_inverse=True)
+    of_mean, of_group = pairs // max(n_groups, 1), pairs % max(n_groups, 1)
+    low, high = np.full(len(pairs), top), np.full(len(pairs), -1)
+    np.minimum.at(low, of_row, label)
+    np.maximum.at(high, of_row, label)
+    several = low < high
+    mean_starts = np.searchsorted(of_mean, np.arange(n_means + 1))
+    by_group = np.argsort(of_group, kind="stable")
+    group_starts = np.searchsorted(of_group[by_group], np.arange(n_groups + 1))
+    size = np.diff(group_starts)
+
     set_of = np.full(n_means, -1)
+    unassigned = n_means
+    rest = np.arange(len(pairs))  # holds all pairs whose mean has no set yet
+    # For the mean that is looked at: its groups, and its low and several by group
+    seen, low_here = np.full(n_groups, -1), np.empty(n_groups, dtype=np.int64)
+    several_here = np.empty(n_groups, dtype=bool)
     for start in range(n_means):
         if set_of[start] >= 0:
             continue
         set_of[start], waiting = start, [start]
-        while waiting:
+        unassigned -= 1
+        while waiting and unassigned:
             here = waiting.pop()
-            who = np.flatnonzero(present[here])
-            free = np.flatnonzero(set_of < 0)
-            free = free[present[np.ix_(free, who)].any(axis=1)]
-            if len(free) == 0:
+            of_here = slice(mean_starts[here], mean_starts[here + 1])
+            who = of_group[of_here]
+            seen[who], low_here[who], several_here[who] = here, low[of_here], several[of_here]
+            # The pairs of these groups with means that have no set, found the shorter way
+            n_pairs = size[who]
+            if len(rest) <= n_pairs.sum():
+                rest = rest[set_of[of_mean[rest]] < 0]
+                at = rest[seen[of_group[rest]] == here]
+            else:
+                skip = np.repeat(group_starts[who] - (np.cumsum(n_pairs) - n_pairs), n_pairs)
+                at = by_group[skip + np.arange(len(skip))]
+                at = at[set_of[of_mean[at]] < 0]
+            if len(at) == 0:
                 continue
-            at = np.ix_(free, who)
+            free, which = np.unique(of_mean[at], return_inverse=True)
+            both = several[at] & several_here[of_group[at]]
+            same = ~several[at] & ~several_here[of_group[at]] & (low[at] == low_here[of_group[at]])
+            first, last = np.full(len(free), top), np.full(len(free), -1)
+            np.minimum.at(first, which[same], low[at][same])
+            np.maximum.at(last, which[same], low[at][same])
             # a group with several labels at both ends keeps a row at each
-            robust = (several[at] & several[here, who]).any(axis=1)
-            same = present[at] & ~several[at] & ~several[here, who] & (low[at] == low[here, who])
-            first = np.where(same, low[at], top).min(axis=1)
-            last = np.where(same, low[at], -1).max(axis=1)
-            robust |= first < last
+            robust = (np.bincount(which[both], minlength=len(free)) > 0) | (first < last)
             set_of[free[robust]] = start
+            unassigned -= int(robust.sum())
             waiting.extend(free[robust].tolist())
-    first = np.where(present, set_of[:, None], n_means).min(axis=0)
-    last = np.where(present, set_of[:, None], -1).max(axis=0)
+    first, last = np.full(n_groups, n_means), np.full(n_groups, -1)
+    np.minimum.at(first, of_group, set_of[of_mean])
+    np.maximum.at(last, of_group, set_of[of_mean])
     open_rows = (first != last)[group]
-    alone = ~several[mean, group]
+    alone = ~several[of_row]
     return set_of, np.unique(label[open_rows & alone]).tolist(), open_rows
 
 
@@ -607,12 +633,17 @@ class ImputedSides:
                 few = np.ones(len(unit), dtype=bool)
             # Rows that the design fixes stay in: they get a label that is never left out
             labels = np.where(varies, label, _ALWAYS_IN)
-            nobody = np.zeros(few.sum(), dtype=bool)
-            lone = LoneSides(nobody, {name: labels[few]}, unit_effects=unit[few])
-            found = lone.links(period[few], nobody.astype(np.int64), n_periods).whole
-            names = pd.unique(labels[few])  # in the order of the codes that links() uses
-            for _, one, sets in found:
-                if names[one] == _ALWAYS_IN or _same_sets(sets, everything):
+            some_units, some_labels = _codes(unit[few]), _codes(labels[few])
+            names = pd.unique(labels[few])  # in the order of these codes
+            set_of, needed, open_rows = _linking(some_units, period[few], some_labels, n_periods)
+            means = set_of[period[few]]
+            for one in needed:  # one at a time: with many, all the sets would fill the memory
+                if names[one] == _ALWAYS_IN:
+                    continue
+                left = open_rows & (some_labels != one)
+                if _same_sets(
+                    _linked(some_units[left], means[left], n_periods)[set_of], everything
+                ):
                     continue
                 lost = at[~self._linked(at, labels != names[one], np.ones(len(unit), dtype=bool))]
                 if len(lost):

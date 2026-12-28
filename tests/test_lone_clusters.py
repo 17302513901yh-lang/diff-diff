@@ -5,6 +5,7 @@ unit on a side" (``diff_diff/_lone_clusters.py``).
 """
 
 import pickle
+import tracemalloc
 import warnings
 
 import numpy as np
@@ -2209,6 +2210,24 @@ def test_simulate_power_counts_withheld_imputation_fits_as_failed(estimator):
             seed=1,
             progress=False,
         )
+
+
+def test_imputation_on_many_periods_with_few_rows_per_unit():
+    """The check needs memory for the rows, not for every unit in every period."""
+    periods = 3000
+    late = np.repeat(np.arange(1, periods + 1), 2)  # two comparison units join each to period 0
+    unit = np.repeat(np.arange(2 * periods + 4), 2)
+    t = np.column_stack([np.zeros(2 * periods + 4, dtype=int), [*late, *[periods] * 4]]).ravel()
+    df = pd.DataFrame({"unit": unit, "t": t, "g": np.where(unit < 2 * periods, np.inf, periods)})
+    df["y"] = np.random.default_rng(0).normal(size=len(df))
+    tracemalloc.start()
+    try:
+        result = ImputationDiD().fit(df, "y", "unit", "t", "g")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert np.isfinite(result.se) and result.se > 0
+    assert peak < 60e6  # a table of units by periods takes 144 MB for one number per cell
 
 
 def test_imputed_sides_against_leaving_out_each_cluster():
