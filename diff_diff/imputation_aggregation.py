@@ -1643,7 +1643,7 @@ class _ImputationAggregationMixin:
             _n_full_pt = len(fd["df"])
             _o0_idx_pt = np.where(omega_0_mask.values)[0]
 
-        lone = imputed_sides(fd, "tau_hat")
+        lone = imputed_sides(fd, "tau_hat", _IMP_WORKING_COLS)
 
         # Use shared lead coefficient computation
         effects, gamma, V_gamma = self._compute_lead_coefficients(

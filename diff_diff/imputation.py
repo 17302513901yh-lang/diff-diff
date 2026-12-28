@@ -813,7 +813,7 @@ class ImputationDiD(ImputationDiDBootstrapMixin, _ImputationAggregationMixin, Ba
             "working_cols": working_cols,
             "lone_levels": lone_levels,
         }
-        lone = imputed_sides(fit_data, "tau_hat")
+        lone = imputed_sides(fit_data, "tau_hat", _IMP_WORKING_COLS)
         if lone is not None:
             lone.check(("overall", None), omega_1_mask.to_numpy())
 

@@ -321,7 +321,7 @@ class TwoStageDiDResults(BaseResults, AggregationMixin):
             horizon_max=bk["horizon_max"],
             rank_deficient_action=bk["rank_deficient_action"],
         )
-        lone = imputed_sides(bk, "y_tilde")
+        lone = imputed_sides(bk, "y_tilde", _TS_WORKING_COLS)
         estimator = type(self).__name__.replace("Results", "")
         common: Dict[str, Any] = dict(
             df=bk["df"],

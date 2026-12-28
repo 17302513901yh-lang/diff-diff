@@ -1888,6 +1888,7 @@ class TwoStageDiD(TwoStageDiDBootstrapMixin, _TwoStageAggregationMixin, BaseEsti
                 "lone_levels": lone_levels,
             },
             "y_tilde",
+            working_cols,
         )
         if lone is not None:
             lone.check(("overall", None), omega_1_mask.to_numpy())

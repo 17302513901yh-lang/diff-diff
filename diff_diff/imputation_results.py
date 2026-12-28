@@ -24,7 +24,7 @@ from diff_diff.aggregation import (
     absent_bootstrap_surface_message,
     build_total_relay_row,
 )
-from diff_diff.imputation_aggregation import _ImputationAggregationMixin
+from diff_diff.imputation_aggregation import _IMP_WORKING_COLS, _ImputationAggregationMixin
 from diff_diff.results import _format_survey_block, _get_significance_stars
 from diff_diff.results_base import (
     BaseResults,
@@ -351,7 +351,7 @@ class ImputationDiDResults(BaseResults, AggregationMixin):
         # kit's own mask objects, so reuse within the call is exact).
         agg = _ImputationKitAggregator.from_kit(kit)
         proj_cache: Dict[Any, Any] = {}
-        lone = imputed_sides(bk, "tau_hat")
+        lone = imputed_sides(bk, "tau_hat", _IMP_WORKING_COLS)
         estimator = type(self).__name__.replace("Results", "")
         common: Dict[str, Any] = dict(
             df=bk["df"],

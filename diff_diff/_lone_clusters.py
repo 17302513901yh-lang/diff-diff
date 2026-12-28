@@ -842,17 +842,20 @@ class ImputedSides:
             )
 
 
-def imputed_sides(fit: Mapping[str, Any], effect: str) -> Optional[ImputedSides]:
+def imputed_sides(
+    fit: Mapping[str, Any], effect: str, default_cols: Mapping[str, str]
+) -> Optional[ImputedSides]:
     """:class:`ImputedSides` for the working frame of a fit, or of its aggregation kit.
 
     ``effect`` is the working column with the imputed effects. ``fit["lone_levels"]`` maps
     the names of :func:`sampling_levels` to columns. ``None`` without them: replicate
     weights, or a result pickled before the check existed. ``fit["keep_mask"]`` marks the
-    rows of the survey design that the frame still has.
+    rows of the survey design that the frame still has. ``default_cols`` names the working
+    columns if the fit does not store ``working_cols``.
     """
     if fit.get("lone_levels") is None:
         return None
-    df, columns = fit["df"], fit["working_cols"]
+    df, columns = fit["df"], fit.get("working_cols") or default_cols
     varies = None
     if fit["resolved_survey"] is not None:
         from diff_diff.survey import rows_that_vary
