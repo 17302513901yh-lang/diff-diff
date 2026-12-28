@@ -2230,6 +2230,34 @@ def test_imputation_on_many_periods_with_few_rows_per_unit():
     assert peak < 60e6  # a table of units by periods takes 144 MB for one number per cell
 
 
+@pytest.mark.parametrize("base", [0, 500])
+def test_periods_that_no_treated_unit_uses_are_not_searched(monkeypatch, base):
+    """Each of 200 units alone links a period; with ``base`` 0 to a period of the effect."""
+    extra = [(100 + k, t, False) for k in range(200) for t in (base, 1000 + k)]
+    effect = [(u, t, u < 2 and t == 1) for u in range(4) for t in (0, 1)]
+    unit, t, imputed = map(np.array, zip(*effect, *extra))
+    calls = []
+    left_out = ImputedSides._linked
+    monkeypatch.setattr(
+        ImputedSides, "_linked", lambda self, *args: calls.append(1) or left_out(self, *args)
+    )
+
+    def lone(level):
+        cohort = np.where(unit < 2, 1.0, np.nan)
+        return ImputedSides(
+            unit=unit,
+            period=t,
+            cohort=cohort,
+            untreated=~imputed,
+            imputed=imputed,
+            levels={"it": level},
+        )
+
+    assert not lone(unit).check("it", imputed) and not calls
+    # The comparison units in one cluster are found among them
+    assert lone(np.where(unit == 3, 2, unit)).check("it", imputed) and len(calls) == 1
+
+
 def test_imputed_sides_against_leaving_out_each_cluster():
     """Random panels with gaps, clusters of both sides, rows of weight zero or fixed ones."""
     seen = {}

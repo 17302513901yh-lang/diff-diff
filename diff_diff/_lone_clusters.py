@@ -433,6 +433,37 @@ def _linking(
     return set_of, np.unique(label[open_rows & alone]).tolist(), open_rows
 
 
+def _between(
+    group: np.ndarray, mean: np.ndarray, rows: np.ndarray, ends: np.ndarray, n_means: int
+) -> np.ndarray:
+    """The part of ``rows`` (a mask) that can lie on a path between two of the means ``ends``.
+
+    Without the parts of the graph that hold none of them, and without dead ends.
+    """
+    is_end = np.zeros(n_means, dtype=bool)
+    is_end[ends] = True
+    linked = _linked(group[rows], mean[rows], n_means)
+    rows = rows & _present(linked, is_end)[linked[mean]]
+    at = np.flatnonzero(rows)
+    pairs, of_row = np.unique(
+        mean[at] * (int(group.max(initial=-1)) + 1) + group[at], return_inverse=True
+    )
+    first = np.zeros(len(pairs), dtype=np.int64)
+    first[of_row] = at
+    left = np.ones(len(pairs), dtype=bool)
+    of_mean, of_group = mean[first], group[first]
+    while True:
+        n_groups = np.bincount(of_mean[left], minlength=n_means)
+        n_of_group = np.bincount(of_group[left], minlength=int(group.max(initial=-1)) + 1)
+        dead = left & (((n_groups[of_mean] < 2) & ~is_end[of_mean]) | (n_of_group[of_group] < 2))
+        if not dead.any():
+            break
+        left &= ~dead
+    out = np.zeros(len(rows), dtype=bool)
+    out[at] = left[of_row]
+    return out
+
+
 _ALWAYS_IN = -1  # the cluster code of rows that no check leaves out
 _DENSE = 20_000_000  # cells of the largest design solved directly (160 MB)
 
@@ -625,6 +656,10 @@ class ImputedSides:
         n_periods = int(self._period.max(initial=-1)) + 1
         everything = _linked(unit, period, n_periods)
         at = np.flatnonzero(self._imputed)
+        # The effects compare these periods: theirs, and those in which their units have rows
+        compared = np.zeros(n_periods, dtype=bool)
+        compared[self._period[at]] = True
+        compared[period[_present(self._unit, self._imputed)[unit]]] = True
 
         for name, codes in self._levels.items():
             label = self._at(codes)
@@ -637,8 +672,10 @@ class ImputedSides:
             names = pd.unique(labels[few])  # in the order of these codes
             set_of, needed, open_rows = _linking(some_units, period[few], some_labels, n_periods)
             means = set_of[period[few]]
+            between = _between(some_units, means, open_rows, set_of[compared], n_periods)
+            between = _present(some_labels, between)
             for one in needed:  # one at a time: with many, all the sets would fill the memory
-                if names[one] == _ALWAYS_IN:
+                if names[one] == _ALWAYS_IN or not between[one]:
                     continue
                 left = open_rows & (some_labels != one)
                 if _same_sets(
